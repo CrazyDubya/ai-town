@@ -53,10 +53,10 @@ export const enqueueBackgroundMusicGeneration = internalAction({
       console.log('No active default world, returning.');
       return;
     }
+    // The pinned MusicGen version accepts at most 30 seconds, whichever model_version is used.
     await generateMusic({
       prompt: '16-bit RPG adventure game with wholesome vibe',
-      duration: 120,
-      model_version: 'small',
+      duration: 30,
     });
   },
 });

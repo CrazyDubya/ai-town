@@ -17,6 +17,21 @@ import { sleep } from '../util/sleep';
 import { serializedPlayer } from './player';
 
 /**
+ * True for errors worth retrying: Convex write conflicts (OCC) and concurrency limits.
+ * Convex reports an exhausted write conflict as "... changed while this mutation was
+ * being run and on every subsequent retry".
+ */
+function isRetryableConflict(e: any): boolean {
+  const message: string = e?.message ?? '';
+  return (
+    message.includes('changed while this mutation was being run') ||
+    message.includes('concurrency') ||
+    message.includes('TooManyConcurrentRequests') ||
+    message.includes('OCC')
+  );
+}
+
+/**
  * Helper to run an operation with initial jitter and backoff retries for OCC errors.
  * This is used to mitigate "thundering herd" issues where many agents try to
  * perform actions at the exact same time.
@@ -28,11 +43,7 @@ async function runWithOCCRetry<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (e: any) {
-      if (
-        e.message?.includes('concurrency') ||
-        e.message?.includes('TooManyConcurrentRequests') ||
-        e.message?.includes('OCC')
-      ) {
+      if (isRetryableConflict(e)) {
         throw { retry: true, error: e };
       }
       throw e;
@@ -118,7 +129,7 @@ export const agentGenerateMessage = internalAction({
           operationId: args.operationId,
         });
       } catch (e: any) {
-        if (e.message?.includes('concurrency') || e.message?.includes('TooManyConcurrentRequests')) {
+        if (isRetryableConflict(e)) {
           throw { retry: true, error: e };
         }
         throw e;
